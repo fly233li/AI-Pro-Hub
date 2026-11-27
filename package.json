@@ -1,0 +1,27 @@
+{
+  "name": "ai-pro-hub",
+  "version": "0.7.0",
+  "private": true,
+  "type": "module",
+  "description": "AI-Pro Hub · AI 项目中枢 —— 多智能体项目治理桌面工具",
+  "packageManager": "pnpm@11.28.5",
+  "engines": {
+    "node": ">=23.4.0"
+  },
+  "scripts": {
+    "build": "tsc -b && node apps/desktop/scripts/build-ui.mjs",
+    "typecheck": "tsc -b",
+    "clean": "node scripts/clean.mjs",
+    "test": "pnpm build && node --test",
+    "cli": "node apps/cli/dist/index.js",
+    "doctor": "node apps/cli/dist/index.js doctor",
+    "desktop": "node apps/desktop/scripts/build-ui.mjs && node apps/desktop/scripts/launch.mjs",
+    "package": "node apps/desktop/scripts/package-manual.mjs",
+    "shot": "node apps/desktop/scripts/launch.mjs --shot",
+    "build:ui": "node apps/desktop/scripts/build-ui.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "5.9.3"
+  }
+}

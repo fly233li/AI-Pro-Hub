@@ -1,0 +1,19 @@
+{
+  "name": "@aihub/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "aihub 命令行：doctor / init / project",
+  "bin": {
+    "aihub": "./dist/index.js"
+  },
+  "main": "./dist/index.js",
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc -b"
+  },
+  "dependencies": {
+    "@aihub/core": "workspace:*",
+    "@aihub/shared": "workspace:*"
+  }
+}

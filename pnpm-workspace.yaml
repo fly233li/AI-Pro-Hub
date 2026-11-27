@@ -1,0 +1,7 @@
+packages:
+  - packages/*
+  - apps/*
+
+# pnpm 10+ 默认阻止依赖执行安装脚本；Electron 需要它下载二进制
+onlyBuiltDependencies:
+  - electron

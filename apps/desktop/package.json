@@ -1,0 +1,30 @@
+{
+  "name": "@aihub/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "AI-Pro Hub 桌面端（Electron + React）",
+  "main": "dist/main/index.js",
+  "scripts": {
+    "build": "tsc -b && node scripts/build-ui.mjs",
+    "build:main": "tsc -b",
+    "build:ui": "node scripts/build-ui.mjs",
+    "typecheck": "tsc -b",
+    "start": "node scripts/launch.mjs"
+  },
+  "dependencies": {
+    "@aihub/core": "workspace:*",
+    "@aihub/shared": "workspace:*",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "electron": "45.5.0",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "vite": "^8.4.0"
+  }
+}

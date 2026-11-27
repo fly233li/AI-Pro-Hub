@@ -1,0 +1,21 @@
+{
+  "name": "@aihub/mcp",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "description": "aihub-mcp：把 AI-Pro Hub 的会话/上下文/日志能力暴露为 MCP 工具",
+  "bin": {
+    "aihub-mcp": "./dist/index.js"
+  },
+  "main": "./dist/index.js",
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc -b"
+  },
+  "dependencies": {
+    "@aihub/core": "workspace:*",
+    "@aihub/shared": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  }
+}

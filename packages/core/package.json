@@ -1,0 +1,25 @@
+{
+  "name": "@aihub/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "AI-Pro Hub 核心：配置、数据层、环境自检、扫描/会话/审计（渐进实现）",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc -b"
+  },
+  "dependencies": {
+    "@aihub/shared": "workspace:*",
+    "pinyin-pro": "^3.29.5",
+    "typescript": "^5.9.3",
+    "zod": "^4.6.7"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "name": "@aihub/shared",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "共享类型、zod schema、常量与格式化工具",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc -b"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}

@@ -1,0 +1,10 @@
+node_modules/
+dist/
+*.tsbuildinfo
+artifacts/
+.tmp/
+*.log
+.DS_Store
+Thumbs.db
+release/
+apps/desktop/packaging/app/
