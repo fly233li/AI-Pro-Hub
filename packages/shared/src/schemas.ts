@@ -216,3 +216,10 @@ export const uiSettingsPatchSchema = z.object({
   firstRunWizardDone: z.boolean().optional(),
 });
 export type UiSettingsPatch = z.infer<typeof uiSettingsPatchSchema>;
+/* ---------------- GitHub 账号设置（M7.1） ---------------- */
+
+export const uiGithubTokenPayloadSchema = z.object({ token: z.string().min(20).max(500) });
+export const uiRepoCreatePayloadSchema = z.object({ slug: z.string().min(1), confirm: z.boolean().default(false) });
+
+export type UiGithubTokenPayload = z.infer<typeof uiGithubTokenPayloadSchema>;
+export type UiRepoCreatePayload = z.infer<typeof uiRepoCreatePayloadSchema>;

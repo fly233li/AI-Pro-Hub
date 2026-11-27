@@ -48,7 +48,7 @@ import { registerUiIpcHandlers } from './ui-ipc.js';
 
 // Electron 以 CJS 方式提供内置模块；在 ESM 主进程里用 createRequire 取得 API 对象。
 const require = createRequire(import.meta.url);
-const { app, BrowserWindow, Menu, ipcMain, shell } = require('electron') as typeof ElectronApi;
+const { app, BrowserWindow, Menu, ipcMain, shell, safeStorage } = require('electron') as typeof ElectronApi;
 
 type MainWindow = InstanceType<typeof BrowserWindow>;
 type Hub = Awaited<ReturnType<typeof openHub>>;
@@ -253,7 +253,7 @@ function registerIpcHandlers(): void {
     });
   });
 
-  registerUiIpcHandlers(ipcMain, { appRoot, app });
+  registerUiIpcHandlers(ipcMain, { appRoot, app, safeStorage });
 }
 
 async function captureAndQuit(win: MainWindow, target: string): Promise<void> {

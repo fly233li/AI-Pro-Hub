@@ -417,6 +417,8 @@ function GitTab({ slug, detail, notify }: { slug: string; detail: ProjectDetailD
   const [error, setError] = useState<string | null>(null);
   const [pushResult, setPushResult] = useState<unknown>(null);
   const [confirmPush, setConfirmPush] = useState(false);
+  const [confirmCreate, setConfirmCreate] = useState(false);
+  const [createBusy, setCreateBusy] = useState(false);
 
   useEffect(() => {
     api
@@ -441,6 +443,24 @@ function GitTab({ slug, detail, notify }: { slug: string; detail: ProjectDetailD
         notify('推送完成');
       })
       .catch((err: unknown) => notify(errorText(err), 'error'));
+  };
+
+  const createRepo = (confirm: boolean): void => {
+    setCreateBusy(true);
+    api
+      .repoCreate(slug, confirm)
+      .then((result) => {
+        setPushResult(result);
+        if (!confirm) {
+          setConfirmCreate(true);
+          return;
+        }
+        setConfirmCreate(false);
+        if (result.ok) notify(`已创建仓库并推送：${result.repo?.htmlUrl ?? result.plan.repoName}`);
+        else notify(result.error ?? '建仓失败', 'error');
+      })
+      .catch((err: unknown) => notify(errorText(err), 'error'))
+      .finally(() => setCreateBusy(false));
   };
 
   return (
@@ -477,18 +497,25 @@ function GitTab({ slug, detail, notify }: { slug: string; detail: ProjectDetailD
           <>
             <Kv
               items={[
-                { label: '账号', value: repoPlan.auth.login ?? <Badge tone="amber">未登录</Badge> },
+                { label: '账号', value: repoPlan.auth.effective.login ?? <Badge tone="amber">未登录</Badge> },
+                { label: '来源', value: repoPlan.auth.effective.source === 'settings' ? '设置中保存的令牌' : repoPlan.auth.effective.source === 'gh' ? 'gh CLI' : repoPlan.auth.effective.source === 'env' ? 'GITHUB_TOKEN' : '—' },
                 { label: '仓库', value: <span className="mono">{repoPlan.plan.owner ?? '—'}/{repoPlan.plan.repoName}</span> },
                 { label: '远端', value: <span className="mono small">{repoPlan.plan.remoteUrl ?? '—'}</span> },
                 { label: '动作', value: <Badge tone={repoPlan.plan.action === 'create' ? 'blue' : repoPlan.plan.action === 'adopt' ? 'green' : 'amber'}>{repoPlan.plan.action}</Badge> },
                 { label: 'topics', value: repoPlan.plan.topics.join(', ') },
               ]}
             />
-            <div className="hint section-gap">{repoPlan.auth.hint}</div>
+            <div className="hint section-gap">{repoPlan.auth.detected.hint}</div>
+            <div className="hint">要换账号：到「设置 → GitHub 账号」保存目标账号的 Token，再刷新本页。</div>
             {repoPlan.plan.notes.map((note) => <div className="hint" key={note}>· {note}</div>)}
             <div className="row section-gap">
               <Button small onClick={dryRun}>推送检查</Button>
-              <Button small variant="primary" onClick={() => setConfirmPush(true)} disabled={!repoPlan.auth.available}>推送 main/dev</Button>
+              <Button small variant="primary" onClick={() => setConfirmPush(true)} disabled={!repoPlan.auth.effective.hasToken}>推送 main/dev</Button>
+              {repoPlan.plan.action === 'create' ? (
+                <Button small onClick={() => createRepo(false)} disabled={createBusy || !repoPlan.auth.effective.hasToken}>
+                  {createBusy ? '处理中…' : '创建仓库并推送'}
+                </Button>
+              ) : null}
             </div>
           </>
         )}
@@ -512,6 +539,24 @@ function GitTab({ slug, detail, notify }: { slug: string; detail: ProjectDetailD
           }
         >
           <div className="hint">将把 <span className="mono">main</span> 与 <span className="mono">dev</span> 推送到远端。推送前会跑密钥/大文件扫描；被拦截则不会推送。</div>
+        </Modal>
+      ) : null}
+      {confirmCreate ? (
+        <Modal
+          title="确认创建 GitHub 仓库并推送"
+          onClose={() => setConfirmCreate(false)}
+          footer={
+            <>
+              <Button onClick={() => setConfirmCreate(false)}>取消</Button>
+              <Button variant="primary" onClick={() => createRepo(true)} disabled={createBusy}>{createBusy ? '创建中…' : '确认创建并推送'}</Button>
+            </>
+          }
+        >
+          <div className="hint">
+            将在账号 <span className="mono">{repoPlan?.auth.effective.login ?? '—'}</span> 下创建私有仓库
+            <span className="mono"> {repoPlan?.plan.owner}/{repoPlan?.plan.repoName}</span>，并推送 <span className="mono">main</span> / <span className="mono">dev</span>。
+            这是外部写操作；推送前会执行密钥/大文件扫描，被拦截则不会推送。
+          </div>
         </Modal>
       ) : null}
     </div>

@@ -102,7 +102,7 @@ test('人类可读输出包含关键信息，help/version 正常', () => {
 
     const version = runCli(['version'], env);
     assert.equal(version.code, 0);
-    assert.match(version.stdout, /v0\.7\.0/);
+    assert.match(version.stdout, /v0\.7\.1/);
 
     const init = runCli(['init', '--no-color', '--root', path.join(base, 'hub')], env);
     assert.equal(init.code, 0, init.stderr);

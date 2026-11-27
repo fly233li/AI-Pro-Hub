@@ -159,7 +159,7 @@ export interface PushResult {
 /** 推送前跑安全扫描，然后 push 指定分支 */
 export async function pushProject(
   projectDir: string,
-  options: { branches?: string[]; remote?: string; dryRun?: boolean } = {},
+  options: { branches?: string[]; remote?: string; dryRun?: boolean; token?: string } = {},
 ): Promise<PushResult> {
   const guard = await scanForPush(projectDir);
   const remote = await remoteUrl(projectDir);
@@ -173,7 +173,12 @@ export async function pushProject(
   if (options.dryRun === true) {
     return { ok: true, guard, pushedBranches: branches, remoteUrl: remote, error: null };
   }
-  const result = await push(projectDir, { remote: options.remote ?? 'origin', branches, setUpstream: true });
+  const result = await push(projectDir, {
+    remote: options.remote ?? 'origin',
+    branches,
+    setUpstream: true,
+    ...(options.token !== undefined ? { token: options.token } : {}),
+  });
   return {
     ok: result.ok,
     guard,
@@ -204,6 +209,7 @@ export async function createRepoAndPush(options: {
   dryRun?: boolean;
   defaultBranch?: string;
   devBranch?: string;
+  token?: string;
 }): Promise<CreateRepoResult> {
   const takenNames = await options.client.listRepoNames(options.owner);
   let plan = await planProjectRepo({
@@ -252,7 +258,11 @@ export async function createRepoAndPush(options: {
   if (!set.ok) return { ok: false, plan, repo, guard, pushed: false, error: set.error ?? '设置 origin 失败' };
 
   // 空仓库首次推送必须先推默认分支；分支可能与远端已存在内容冲突时给出明确错误
-  const pushResult = await push(options.projectDir, { branches, setUpstream: true });
+  const pushResult = await push(options.projectDir, {
+    branches,
+    setUpstream: true,
+    ...(options.token !== undefined ? { token: options.token } : {}),
+  });
   if (!pushResult.ok) {
     return { ok: false, plan, repo, guard, pushed: false, error: `建仓成功但推送失败：${pushResult.error ?? ''}` };
   }

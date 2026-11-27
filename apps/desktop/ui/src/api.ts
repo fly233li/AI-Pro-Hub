@@ -195,6 +195,12 @@ export interface InstallMcpResult {
   notes: string[];
 }
 
+export interface GithubAuthView {
+  configured: { login: string; updatedAt: string } | null;
+  effective: { login: string | null; source: 'settings' | 'gh' | 'env' | null; hasToken: boolean };
+  detected: { available: boolean; source: string | null; login: string | null; hint: string };
+}
+
 export interface RepoPlanData {
   plan: {
     displayName: string;
@@ -209,7 +215,17 @@ export interface RepoPlanData {
     existingRemote: string | null;
     notes: string[];
   };
-  auth: { available: boolean; source: string | null; login: string | null; hint: string };
+  auth: GithubAuthView;
+}
+
+export interface RepoCreateResult {
+  ok: boolean;
+  plan: RepoPlanData['plan'];
+  repo: { htmlUrl: string; cloneUrl: string; fullName: string } | null;
+  guard: { ok: boolean; issues: Array<{ severity: string; detail: string }> } | null;
+  pushed: boolean;
+  error: string | null;
+  auth?: GithubAuthView;
 }
 
 export interface L1PackData {
@@ -269,6 +285,10 @@ interface Bridge {
   uiInstallMcp(payload: Record<string, unknown>): Promise<unknown>;
   uiRepoPlan(slug: string): Promise<unknown>;
   uiRepoPush(payload: Record<string, unknown>): Promise<unknown>;
+  uiRepoCreate(payload: Record<string, unknown>): Promise<unknown>;
+  uiGithubStatus(): Promise<unknown>;
+  uiGithubSetToken(payload: Record<string, unknown>): Promise<unknown>;
+  uiGithubClearToken(): Promise<unknown>;
   uiAbortSession(payload: Record<string, unknown>): Promise<unknown>;
   uiSettingsGet(): Promise<unknown>;
   uiSettingsSet(payload: Record<string, unknown>): Promise<unknown>;
@@ -318,6 +338,10 @@ export const api = {
   installMcp: (target: string, dryRun: boolean): Promise<InstallMcpResult> => call(() => window.aihub.uiInstallMcp({ target, dryRun })),
   repoPlan: (slug: string): Promise<RepoPlanData> => call(() => window.aihub.uiRepoPlan(slug)),
   repoPush: (slug: string, confirm: boolean): Promise<unknown> => call(() => window.aihub.uiRepoPush({ slug, confirm })),
+  repoCreate: (slug: string, confirm: boolean): Promise<RepoCreateResult> => call(() => window.aihub.uiRepoCreate({ slug, confirm })),
+  githubStatus: (): Promise<GithubAuthView> => call(() => window.aihub.uiGithubStatus()),
+  githubSetToken: (token: string): Promise<GithubAuthView> => call(() => window.aihub.uiGithubSetToken({ token })),
+  githubClearToken: (): Promise<GithubAuthView> => call(() => window.aihub.uiGithubClearToken()),
   abortSession: (payload: Record<string, unknown>): Promise<unknown> => call(() => window.aihub.uiAbortSession(payload)),
   settingsGet: (): Promise<HubSettingsData> => call(() => window.aihub.uiSettingsGet()),
   settingsSet: (patch: Partial<HubSettingsData>): Promise<HubSettingsData> => call(() => window.aihub.uiSettingsSet(patch)),

@@ -122,3 +122,30 @@ export async function exportDiagnostics(
   await fsp.writeFile(file, buffer);
   return { path: file, bytes: buffer.length, createdAt };
 }
+
+/* ---------------- GitHub 账号凭据（桌面端加密存储，CLI 仍可用 gh/GITHUB_TOKEN） ---------------- */
+
+export interface GitHubCredentialRecord {
+  login: string;
+  /** Electron safeStorage 加密后的 base64；core 不接触明文 token */
+  encryptedToken: string;
+  updatedAt: string;
+}
+
+const GITHUB_CREDENTIAL_KEY = 'githubCredential';
+
+export function getGitHubCredential(db: SqliteDatabase): GitHubCredentialRecord | null {
+  const raw = new SettingsRepo(db).getJson<unknown>(GITHUB_CREDENTIAL_KEY);
+  if (raw === null || typeof raw !== 'object') return null;
+  const input = raw as Record<string, unknown>;
+  if (typeof input.login !== 'string' || typeof input.encryptedToken !== 'string' || typeof input.updatedAt !== 'string') return null;
+  return { login: input.login, encryptedToken: input.encryptedToken, updatedAt: input.updatedAt };
+}
+
+export function saveGitHubCredential(db: SqliteDatabase, credential: GitHubCredentialRecord): void {
+  new SettingsRepo(db).setJson(GITHUB_CREDENTIAL_KEY, credential);
+}
+
+export function clearGitHubCredential(db: SqliteDatabase): void {
+  new SettingsRepo(db).delete(GITHUB_CREDENTIAL_KEY);
+}

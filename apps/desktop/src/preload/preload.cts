@@ -39,6 +39,10 @@ const CHANNELS = {
   uiSettingsGet: 'aihub:ui-settings-get',
   uiSettingsSet: 'aihub:ui-settings-set',
   uiDiagnosticsExport: 'aihub:ui-diagnostics-export',
+  uiGithubStatus: 'aihub:ui-github-status',
+  uiGithubSetToken: 'aihub:ui-github-set-token',
+  uiGithubClearToken: 'aihub:ui-github-clear-token',
+  uiRepoCreate: 'aihub:ui-repo-create',
   gotoPage: 'aihub:goto-page',
 };
 
@@ -77,6 +81,10 @@ const api = {
   uiSettingsGet: (): Promise<unknown> => ipcRenderer.invoke(CHANNELS.uiSettingsGet),
   uiSettingsSet: (payload: Record<string, unknown>): Promise<unknown> => ipcRenderer.invoke(CHANNELS.uiSettingsSet, payload),
   uiDiagnosticsExport: (): Promise<unknown> => ipcRenderer.invoke(CHANNELS.uiDiagnosticsExport),
+  uiGithubStatus: (): Promise<unknown> => ipcRenderer.invoke(CHANNELS.uiGithubStatus),
+  uiGithubSetToken: (payload: Record<string, unknown>): Promise<unknown> => ipcRenderer.invoke(CHANNELS.uiGithubSetToken, payload),
+  uiGithubClearToken: (): Promise<unknown> => ipcRenderer.invoke(CHANNELS.uiGithubClearToken),
+  uiRepoCreate: (payload: Record<string, unknown>): Promise<unknown> => ipcRenderer.invoke(CHANNELS.uiRepoCreate, payload),
   onGotoPage: (callback: (payload: { page: string; action: string | null }) => void): (() => void) => {
     const listener = (_event: unknown, payload: { page: string; action: string | null }) => callback(payload);
     ipcRenderer.on(CHANNELS.gotoPage, listener);

@@ -3,7 +3,7 @@
 export const APP_NAME = 'AI-Pro Hub';
 export const APP_NAME_ZH = 'AI 项目中枢';
 export const APP_ID = 'cn.aiprohub.desktop';
-export const APP_VERSION = '0.7.0';
+export const APP_VERSION = '0.7.1';
 
 /** 数据层 schema 版本（迁移脚本按此递增） */
 export const DB_SCHEMA_VERSION = 3;
@@ -62,6 +62,10 @@ export const IPC = {
   uiSettingsGet: 'aihub:ui-settings-get',
   uiSettingsSet: 'aihub:ui-settings-set',
   uiDiagnosticsExport: 'aihub:ui-diagnostics-export',
+  uiGithubStatus: 'aihub:ui-github-status',
+  uiGithubSetToken: 'aihub:ui-github-set-token',
+  uiGithubClearToken: 'aihub:ui-github-clear-token',
+  uiRepoCreate: 'aihub:ui-repo-create',
   gotoPage: 'aihub:goto-page',
 } as const;
 

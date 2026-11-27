@@ -14,11 +14,12 @@ export interface GitOutput {
   error: string | null;
 }
 
-async function git(args: string[], options: { cwd?: string; timeoutMs?: number; maxBuffer?: number } = {}): Promise<GitOutput> {
+async function git(args: string[], options: { cwd?: string; timeoutMs?: number; maxBuffer?: number; env?: NodeJS.ProcessEnv } = {}): Promise<GitOutput> {
   const result = await runCommand('git', args, {
     timeoutMs: options.timeoutMs ?? 20_000,
     ...(options.cwd !== undefined ? { cwd: options.cwd } : {}),
     ...(options.maxBuffer !== undefined ? { maxBuffer: options.maxBuffer } : {}),
+    ...(options.env !== undefined ? { env: options.env } : {}),
   });
   return {
     ok: result.ok,
@@ -364,12 +365,26 @@ export async function fetchRemote(dir: string, remote = 'origin', options: { pru
 
 export async function push(
   dir: string,
-  options: { remote?: string; branches: string[]; setUpstream?: boolean },
+  options: { remote?: string; branches: string[]; setUpstream?: boolean; token?: string },
 ): Promise<{ ok: boolean; error?: string; stdout: string }> {
   const args = ['-C', dir, 'push', options.remote ?? 'origin'];
   if (options.setUpstream === true) args.push('-u');
   args.push(...options.branches);
-  const output = await git(args, { timeoutMs: 180_000, maxBuffer: 16 * 1024 * 1024 });
+  // 用 GIT_CONFIG_* 环境变量注入认证头：token 不出现在命令行参数里，也不写入 .git/config。
+  const authEnv: NodeJS.ProcessEnv | undefined =
+    options.token !== undefined && options.token.length > 0
+      ? {
+          GIT_TERMINAL_PROMPT: '0',
+          GIT_CONFIG_COUNT: '1',
+          GIT_CONFIG_KEY_0: 'http.https://github.com/.extraheader',
+          GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${Buffer.from(`x-access-token:${options.token}`, 'utf8').toString('base64')}`,
+        }
+      : undefined;
+  const output = await git(args, {
+    timeoutMs: 180_000,
+    maxBuffer: 16 * 1024 * 1024,
+    ...(authEnv !== undefined ? { env: authEnv } : {}),
+  });
   return output.ok
     ? { ok: true, stdout: output.stdout }
     : { ok: false, error: `${output.stdout}\n${output.stderr}`.trim().slice(0, 2000), stdout: output.stdout };

@@ -13,14 +13,19 @@ import {
   uiRepoPushPayloadSchema,
   uiResolveFindingPayloadSchema,
   uiResolveTicketPayloadSchema,
+  uiGithubTokenPayloadSchema,
+  uiRepoCreatePayloadSchema,
   uiSettingsPatchSchema,
   uiSlugPayloadSchema,
 } from '@aihub/shared';
 import {
+  GitHubClient,
   HubError,
   ProjectsRepo,
   abortSession,
   agentInstructionStatus,
+  clearGitHubCredential,
+  createRepoAndPush,
   buildL1AuditPack,
   compileRuleFromFinding,
   createLogger,
@@ -30,8 +35,10 @@ import {
   getAgentCenterStatus,
   getHubOverview,
   getProjectDetail,
+  getGitHubCredential,
   githubAuthStatus,
   injectManagedBlocks,
+  saveGitHubCredential,
   installMcpServer,
   listFindings,
   listRuleRows,
@@ -44,6 +51,7 @@ import {
   pushProject,
   recordAuditModules,
   resolveFinding,
+  resolveGitHubAuth,
   resolveTicket,
   runL0Baseline,
   saveBaselineToDb,
@@ -59,9 +67,16 @@ export type UiEnvelope<T> =
   | { ok: true; data: T }
   | { ok: false; error: { code: string; message: string; hint: string | null } };
 
+export interface SafeStorageLike {
+  isEncryptionAvailable(): boolean;
+  encryptString(plainText: string): Buffer;
+  decryptString(encrypted: Buffer): string;
+}
+
 export interface UiIpcOptions {
   appRoot: string;
   app: ElectronApi.App;
+  safeStorage: SafeStorageLike;
   env?: NodeJS.ProcessEnv;
 }
 
@@ -87,6 +102,40 @@ export function registerUiIpcHandlers(ipcMain: IpcMain, options: UiIpcOptions): 
     const project = new ProjectsRepo(hub.db).getBySlug(slug);
     if (project === null) throw new HubError('E_VALIDATION', `找不到项目：${slug}`, { hint: '先在「扫描导入」页导入项目' });
     return project;
+  }
+
+  interface EffectiveGitHubAuth {
+    token: string | null;
+    login: string | null;
+    source: 'settings' | 'gh' | 'env' | null;
+    configured: { login: string; updatedAt: string } | null;
+  }
+
+  async function effectiveGitHubAuth(hub: Hub): Promise<EffectiveGitHubAuth> {
+    const stored = getGitHubCredential(hub.db);
+    const configured = stored !== null ? { login: stored.login, updatedAt: stored.updatedAt } : null;
+    if (stored !== null && options.safeStorage.isEncryptionAvailable()) {
+      try {
+        const token = options.safeStorage.decryptString(Buffer.from(stored.encryptedToken, 'base64'));
+        if (token.length > 0) return { token, login: stored.login, source: 'settings', configured };
+      } catch {
+        logger.warn('GitHub 令牌解密失败，回退到 gh/环境变量');
+      }
+    }
+    const auth = await resolveGitHubAuth(env);
+    if (auth !== null) {
+      const status = await githubAuthStatus(env);
+      return { token: auth.token, login: status.login, source: auth.source === 'gh' ? 'gh' : 'env', configured };
+    }
+    return { token: null, login: null, source: null, configured };
+  }
+
+  function effectiveAuthPayload(auth: EffectiveGitHubAuth, detected: Awaited<ReturnType<typeof githubAuthStatus>>): Record<string, unknown> {
+    return {
+      configured: auth.configured,
+      effective: { login: auth.login, source: auth.source, hasToken: auth.token !== null },
+      detected: { available: detected.available, source: detected.source, login: detected.login, hint: detected.hint },
+    };
   }
 
   function handle<T>(fn: (event: unknown, raw: unknown) => Promise<T>) {
@@ -331,13 +380,14 @@ export function registerUiIpcHandlers(ipcMain: IpcMain, options: UiIpcOptions): 
       const payload = uiSlugPayloadSchema.parse(raw);
       return withHub(async (hub) => {
         const project = await projectBySlug(hub, payload.slug);
-        const auth = await githubAuthStatus(env);
+        const auth = await effectiveGitHubAuth(hub);
+        const detected = await githubAuthStatus(env);
         const plan = await planProjectRepo({
           projectDir: project.path,
           owner: auth.login,
           private: true,
         });
-        return { plan, auth };
+        return { plan, auth: effectiveAuthPayload(auth, detected) };
       });
     }),
   );
@@ -348,9 +398,84 @@ export function registerUiIpcHandlers(ipcMain: IpcMain, options: UiIpcOptions): 
       const payload = uiRepoPushPayloadSchema.parse(raw);
       return withHub(async (hub) => {
         const project = await projectBySlug(hub, payload.slug);
-        return pushProject(project.path, { dryRun: payload.confirm !== true, branches: ['main', 'dev'] });
+        const auth = await effectiveGitHubAuth(hub);
+        return pushProject(project.path, {
+          dryRun: payload.confirm !== true,
+          branches: ['main', 'dev'],
+          ...(auth.token !== null ? { token: auth.token } : {}),
+        });
       });
     }),
+  );
+
+  ipcMain.handle(
+    IPC.uiRepoCreate,
+    handle(async (_event, raw: unknown) => {
+      const payload = uiRepoCreatePayloadSchema.parse(raw);
+      return withHub(async (hub) => {
+        const project = await projectBySlug(hub, payload.slug);
+        const auth = await effectiveGitHubAuth(hub);
+        if (auth.token === null || auth.login === null) {
+          throw new HubError('E_ENV', '没有可用的 GitHub 账号', { hint: '在「设置 → GitHub 账号」里填入 PAT，或先 gh auth login' });
+        }
+        const result = await createRepoAndPush({
+          projectDir: project.path,
+          client: new GitHubClient(auth.token),
+          owner: auth.login,
+          private: true,
+          dryRun: payload.confirm !== true,
+          token: auth.token,
+        });
+        const detected = await githubAuthStatus(env);
+        return { ...result, auth: effectiveAuthPayload(auth, detected) };
+      });
+    }),
+  );
+
+  /* ---------- GitHub 账号 ---------- */
+
+  ipcMain.handle(
+    IPC.uiGithubStatus,
+    handle(async (_event: unknown, _raw: unknown) =>
+      withHub(async (hub) => {
+        const auth = await effectiveGitHubAuth(hub);
+        const detected = await githubAuthStatus(env);
+        return effectiveAuthPayload(auth, detected);
+      }),
+    ),
+  );
+
+  ipcMain.handle(
+    IPC.uiGithubSetToken,
+    handle(async (_event: unknown, raw: unknown) => {
+      const payload = uiGithubTokenPayloadSchema.parse(raw);
+      if (!options.safeStorage.isEncryptionAvailable()) {
+        throw new HubError('E_ENV', '系统加密不可用，无法安全保存 GitHub 令牌', { hint: '请改用 gh auth login 或 GITHUB_TOKEN 环境变量' });
+      }
+      const user = await new GitHubClient(payload.token).getUser();
+      if (!user.ok) {
+        throw new HubError('E_VALIDATION', `GitHub 令牌校验失败：${user.message}`, { hint: '确认 token 未过期且具备 repo 权限' });
+      }
+      const encrypted = options.safeStorage.encryptString(payload.token).toString('base64');
+      return withHub(async (hub) => {
+        saveGitHubCredential(hub.db, { login: user.data.login, encryptedToken: encrypted, updatedAt: new Date().toISOString() });
+        const auth = await effectiveGitHubAuth(hub);
+        const detected = await githubAuthStatus(env);
+        return effectiveAuthPayload(auth, detected);
+      });
+    }),
+  );
+
+  ipcMain.handle(
+    IPC.uiGithubClearToken,
+    handle(async (_event: unknown, _raw: unknown) =>
+      withHub(async (hub) => {
+        clearGitHubCredential(hub.db);
+        const auth = await effectiveGitHubAuth(hub);
+        const detected = await githubAuthStatus(env);
+        return effectiveAuthPayload(auth, detected);
+      }),
+    ),
   );
 
   /* ---------- 设置 / 诊断 ---------- */

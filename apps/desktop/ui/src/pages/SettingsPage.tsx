@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { AppInfo, DoctorReport, HubSnapshot } from '@aihub/shared';
-import { api, errorText, type DiagnosticsReportData, type HubSettingsData } from '../api';
+import { api, errorText, type DiagnosticsReportData, type GithubAuthView, type HubSettingsData } from '../api';
 import { Badge, Button, Card, ErrorBanner, Icon, Kv, Loading, PageHeader } from '../components';
 import type { Notify } from './types';
 
@@ -10,18 +10,22 @@ export function SettingsPage({ notify }: { notify: Notify }): ReactNode {
   const [hub, setHub] = useState<HubSnapshot | null>(null);
   const [settings, setSettings] = useState<HubSettingsData | null>(null);
   const [diagnostics, setDiagnostics] = useState<DiagnosticsReportData | null>(null);
+  const [github, setGithub] = useState<GithubAuthView | null>(null);
+  const [tokenInput, setTokenInput] = useState('');
+  const [tokenBusy, setTokenBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = (): void => {
     setError(null);
-    Promise.all([api.appInfo(), api.doctor(true), api.hubInfo(), api.settingsGet()])
-      .then(([info, report, hubInfo, hubSettings]) => {
+    Promise.all([api.appInfo(), api.doctor(true), api.hubInfo(), api.settingsGet(), api.githubStatus()])
+      .then(([info, report, hubInfo, hubSettings, githubStatus]) => {
         setAppInfo(info);
         setDoctor(report);
         setHub(hubInfo);
         setSettings(hubSettings);
+        setGithub(githubStatus);
       })
       .catch((err: unknown) => setError(errorText(err)));
   };
@@ -52,6 +56,43 @@ export function SettingsPage({ notify }: { notify: Notify }): ReactNode {
         setDiagnostics(report);
         notify(`诊断包已生成：${report.path}`);
       })
+      .catch((err: unknown) => notify(errorText(err), 'error'));
+  };
+
+  const saveGitHubToken = (): void => {
+    const token = tokenInput.trim();
+    if (token.length === 0) {
+      notify('请先粘贴 GitHub Token', 'error');
+      return;
+    }
+    setTokenBusy(true);
+    api
+      .githubSetToken(token)
+      .then((status) => {
+        setGithub(status);
+        setTokenInput('');
+        notify(`GitHub 账号已设置为 ${status.effective.login ?? '未知'}（令牌已加密保存）`);
+      })
+      .catch((err: unknown) => notify(errorText(err), 'error'))
+      .finally(() => setTokenBusy(false));
+  };
+
+  const clearGitHubToken = (): void => {
+    setTokenBusy(true);
+    api
+      .githubClearToken()
+      .then((status) => {
+        setGithub(status);
+        notify('已清除保存的 GitHub 令牌，回退到 gh / 环境变量');
+      })
+      .catch((err: unknown) => notify(errorText(err), 'error'))
+      .finally(() => setTokenBusy(false));
+  };
+
+  const refreshGitHub = (): void => {
+    api
+      .githubStatus()
+      .then((status) => setGithub(status))
       .catch((err: unknown) => notify(errorText(err), 'error'));
   };
 
@@ -174,6 +215,59 @@ export function SettingsPage({ notify }: { notify: Notify }): ReactNode {
               </Button>
             </div>
           ) : null}
+        </div>
+      </Card>
+
+      <Card
+        title="GitHub 账号"
+        sub="决定「建仓 / 推送 / 建仓计划」使用哪个账号；令牌用系统加密（DPAPI）保存在中枢"
+        actions={<Button small onClick={refreshGitHub}>刷新状态</Button>}
+      >
+        <div className="list">
+          <div className="list-item">
+            <div>
+              <div style={{ fontWeight: 600 }}>当前生效账号</div>
+              <div className="hint">
+                {github === null
+                  ? '读取中…'
+                  : github.effective.login !== null
+                    ? `${github.effective.login} · 来源：${github.effective.source === 'settings' ? '设置中保存的令牌' : github.effective.source === 'gh' ? 'gh CLI 登录' : '环境变量'}`
+                    : `没有可用账号${github.detected.hint.length > 0 ? `（${github.detected.hint}）` : ''}`}
+              </div>
+            </div>
+            {github?.configured !== null && github?.configured !== undefined ? <Badge tone="green">已保存令牌</Badge> : <Badge tone="gray">未保存令牌</Badge>}
+          </div>
+          <div className="list-item">
+            <div>
+              <div style={{ fontWeight: 600 }}>使用 Personal Access Token</div>
+              <div className="hint">
+                生成一个具备 <span className="mono">repo</span> 权限的 Token：
+                <a href="https://github.com/settings/tokens" target="_blank" rel="noreferrer"> github.com/settings/tokens </a>
+                （fine-grained 也可，需目标账号的仓库读写权限）。保存后会替换 gh/环境变量账号。
+              </div>
+            </div>
+          </div>
+          <div className="row" style={{ padding: '0 10px 4px' }}>
+            <input
+              className="input"
+              style={{ flex: 1, minWidth: 260 }}
+              type="password"
+              placeholder="粘贴 ghp_… / github_pat_…"
+              value={tokenInput}
+              onChange={(event) => setTokenInput(event.target.value)}
+              autoComplete="off"
+            />
+            <Button variant="primary" onClick={saveGitHubToken} disabled={tokenBusy}>{tokenBusy ? '校验中…' : '保存令牌'}</Button>
+            <Button onClick={clearGitHubToken} disabled={tokenBusy || github?.configured == null}>清除已保存</Button>
+          </div>
+          {github?.configured !== null && github?.configured !== undefined ? (
+            <div className="hint" style={{ padding: '0 10px 8px' }}>
+              已保存账号：<span className="mono">{github.configured.login}</span> · 更新于 {new Date(github.configured.updatedAt).toLocaleString()}（令牌不会以明文写入数据库或日志）
+            </div>
+          ) : null}
+          <div className="hint" style={{ padding: '0 10px 8px' }}>
+            不想给 Token 也可以继续用 <span className="mono">gh auth login</span>；CLI 仍按 gh / GITHUB_TOKEN 解析（桌面端保存的令牌只用于桌面端）。
+          </div>
         </div>
       </Card>
 

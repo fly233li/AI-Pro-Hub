@@ -7,6 +7,9 @@ import { gunzipSync } from 'node:zlib';
 import {
   DEFAULT_HUB_SETTINGS,
   ProjectsRepo,
+  clearGitHubCredential,
+  getGitHubCredential,
+  saveGitHubCredential,
   SqliteDatabase,
   exportDiagnostics,
   getHubSettings,
@@ -54,7 +57,7 @@ test('诊断包：gzip JSON 包含版本/设置/计数，不含敏感内容', as
     assert.ok(existsSync(report.path));
     assert.ok(report.bytes > 0);
     const parsed = JSON.parse(gunzipSync(readFileSync(report.path)).toString('utf8'));
-    assert.equal(parsed.appVersion, '0.7.0');
+    assert.equal(parsed.appVersion, '0.7.1');
     assert.equal(parsed.dbSchemaVersion, 3);
     assert.equal(parsed.settings.logLevel, 'warn');
     assert.equal(parsed.counts.projects, 1);
@@ -63,5 +66,21 @@ test('诊断包：gzip JSON 包含版本/设置/计数，不含敏感内容', as
   } finally {
     db.close();
     rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('GitHub 账号凭据：加密串存取与清除（core 不接触明文）', () => {
+  const db = makeDb();
+  try {
+    assert.equal(getGitHubCredential(db), null);
+    saveGitHubCredential(db, { login: 'fly233li', encryptedToken: 'ZW5jcnlwdGVk', updatedAt: '2026-11-28T00:00:00Z' });
+    const record = getGitHubCredential(db);
+    assert.equal(record.login, 'fly233li');
+    assert.equal(record.encryptedToken, 'ZW5jcnlwdGVk');
+    assert.equal(record.updatedAt, '2026-11-28T00:00:00Z');
+    clearGitHubCredential(db);
+    assert.equal(getGitHubCredential(db), null);
+  } finally {
+    db.close();
   }
 });
